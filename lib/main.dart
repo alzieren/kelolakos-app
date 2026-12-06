@@ -1,19 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'data/room_repository.dart';
+import 'screens/auth_screen.dart';
 import 'screens/room_list_screen.dart';
 
 void main() {
   runApp(KelolaKosApp());
 }
 
-class KelolaKosApp extends StatelessWidget {
+class KelolaKosApp extends StatefulWidget {
   final RoomRepository repository;
+  final bool autoInitialize;
 
   KelolaKosApp({
     super.key,
     RoomRepository? repository,
+    this.autoInitialize = true,
   }) : repository = repository ?? RoomRepository();
+
+  @override
+  State<KelolaKosApp> createState() => _KelolaKosAppState();
+}
+
+class _KelolaKosAppState extends State<KelolaKosApp> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoInitialize) {
+      widget.repository.initialize();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,8 +62,20 @@ class KelolaKosApp extends StatelessWidget {
           ),
         ),
       ),
-      home: RoomListScreen(repository: repository),
+      home: ListenableBuilder(
+        listenable: widget.repository,
+        builder: (context, _) {
+          if (widget.repository.isInitializing) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (!widget.repository.isAuthenticated) {
+            return AuthScreen(repository: widget.repository);
+          }
+          return RoomListScreen(repository: widget.repository);
+        },
+      ),
     );
   }
 }
-

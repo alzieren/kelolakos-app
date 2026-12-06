@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import '../models/room.dart';
 import '../utils/facility_icons.dart';
 
+class RoomDetailResult {
+  final Room room;
+  final bool deleted;
+
+  const RoomDetailResult({
+    required this.room,
+    this.deleted = false,
+  });
+}
+
 class RoomDetailScreen extends StatefulWidget {
   final Room room;
 
@@ -57,6 +67,38 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     );
   }
 
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Hapus Kamar ${_currentRoom.roomNumber}?'),
+        content: const Text(
+          'Data kamar akan dihapus dari penyimpanan lokal dan server.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE11D48),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      Navigator.pop(
+        context,
+        RoomDetailResult(room: _currentRoom, deleted: true),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isOccupied = _currentRoom.isOccupied;
@@ -66,7 +108,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       canPop: false,
       onPopInvokedWithResult: (bool didPop, dynamic result) {
         if (didPop) return;
-        Navigator.pop(context, _currentRoom);
+        Navigator.pop(context, RoomDetailResult(room: _currentRoom));
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
@@ -75,7 +117,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
-            onPressed: () => Navigator.pop(context, _currentRoom),
+            onPressed: () => Navigator.pop(
+              context,
+              RoomDetailResult(room: _currentRoom),
+            ),
           ),
           title: Text(
             'Detail Kamar ${_currentRoom.roomNumber}',
@@ -85,6 +130,13 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               color: Color(0xFF0F172A),
             ),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'Hapus Kamar',
+              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFE11D48)),
+              onPressed: _confirmDelete,
+            ),
+          ],
         ),
         body: SingleChildScrollView(
           child: Center(
@@ -392,7 +444,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
 
                   // Return CTA
                   OutlinedButton.icon(
-                    onPressed: () => Navigator.pop(context, _currentRoom),
+                    onPressed: () => Navigator.pop(
+                      context,
+                      RoomDetailResult(room: _currentRoom),
+                    ),
                     icon: const Icon(Icons.arrow_back_rounded, size: 18),
                     label: const Text(
                       'Kembali ke Daftar Kamar',
@@ -402,6 +457,25 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       foregroundColor: const Color(0xFF475569),
                       side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  OutlinedButton.icon(
+                    onPressed: _confirmDelete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text(
+                      'Hapus Kamar',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      foregroundColor: const Color(0xFFE11D48),
+                      side: const BorderSide(color: Color(0xFFFECDD3)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),

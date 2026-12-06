@@ -46,7 +46,14 @@ cd kelolakos-app
 # 2. Unduh dependensi
 flutter pub get
 
-# 3. Jalankan aplikasi
-flutter run
+# 3. Jalankan backend REST API lokal (terminal 1)
+dart run backend/server.dart
+
+# 4. Jalankan aplikasi Flutter (terminal 2)
+flutter run -d chrome
 ```
+
+Akun demo bawaan pada backend lokal:
+- **Email**: `admin@kelolakos.id`
+- **Password**: `password123` (atau buat akun baru lewat tombol **Daftar baru** di layar login).
 

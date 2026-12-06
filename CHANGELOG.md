@@ -2,6 +2,27 @@
 
 Semua perubahan penting pada proyek **KelolaKos** dicatat di berkas ini.
 
+## [gate-2] — Data, REST API, & Offline Sync (2026-12-06)
+
+### 1. Ringkasan Fitur
+- **Autentikasi (Daftar & Masuk) + Sesi Persisten**: menambahkan `AuthScreen` untuk registrasi dan login melalui REST API (`POST /auth/register`, `POST /auth/login`), dengan token tersimpan aman di `flutter_secure_storage` (`SecureAuthStorage`) sehingga pengguna tetap masuk saat aplikasi ditutup lalu dibuka kembali.
+- **CRUD Kamar via REST API (`http`)**: operasi baca (`GET /rooms`), tambah (`POST /rooms`), ubah (`PATCH /rooms/:id`), dan hapus (`DELETE /rooms/:id`) terhubung ke backend REST Dart (`backend/server.dart`).
+- **Penyimpanan Lokal & Dukungan Offline**: daftar kamar dan antrean perubahan (`PendingMutation`) disimpan ke `SharedPreferences` (`SharedPreferencesRoomStorage`). Saat offline (mode pesawat / server mati), data lama tetap terbaca dan perubahan baru masuk ke antrean lokal untuk disinkronkan saat koneksi pulih.
+- **Pembedaan Kegagalan**: memisahkan pesan dan aksi antara `offline` (gagal jaringan/timeout), `sessionExpired` (`401` + tombol *Masuk Ulang*), `validationRejected` (`400/422`), `conflict` (`409`), dan `serverError` (`5xx`).
+
+### 2. Keputusan Teknis & Strategi Konflik
+- **Akses HTTP Langsung**: seluruh komunikasi backend memakai paket `http` secara eksplisit di `lib/services/api_client.dart` tanpa SDK pihak ketiga, serta URL server dapat dikonfigurasi via `--dart-define=API_BASE_URL=...` tanpa menyimpan rahasia di repositori.
+- **Strategi Konflik (Optimistic Local Queue + Last-Write-Wins)**:
+  - Setiap perubahan offline diberi timestamp `updatedAt` (UTC) dan digabung (*coalescing*) di antrean lokal per `roomId` (`create` + `update` menjadi `create` terbaru; `create` + `delete` yang belum pernah ke server langsung dibatalkan).
+  - Saat sinkronisasi, jika server mendeteksi `updatedAt` klien lebih lama daripada versi server (`409 Conflict`), aplikasi menerapkan **Last-Write-Wins (Server Wins on Stale Write)** dengan mengambil versi terbaru dari server dan menampilkan notifikasi penyelesaian konflik kepada pengguna.
+
+### 3. Deklarasi AI
+- Dibantu oleh **Antigravity (Gemini 4 Hydrogen)** untuk merancang backend REST Dart (`backend/server.dart`), lapisan `ApiClient`, `AuthStorage`, `SharedPreferencesRoomStorage`, antrean sinkronisasi offline di `RoomRepository`, layar `AuthScreen`, pembaruan UI error/sync, serta pengujian widget/unit di `test/widget_test.dart`.
+- Seluruh alur diuji melalui `flutter analyze`, `flutter test`, serta verifikasi skenario offline dan token kedaluwarsa.
+
+### 4. Video Demo
+- Link YouTube (Unlisted, maks. 5 menit): `[TEMPEL_LINK_YOUTUBE_UNLISTED_G2_DI_SINI]`
+
 ## [gate-1] — Fondasi (2026-12-06)
 
 ### 1. Ringkasan Fitur

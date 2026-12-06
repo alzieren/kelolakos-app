@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/room_repository.dart';
 import '../models/room.dart';
+import '../services/api_exception.dart';
 import '../widgets/room_card.dart';
 import 'add_room_screen.dart';
 import 'room_detail_screen.dart';
@@ -28,6 +29,24 @@ class _RoomListScreenState extends State<RoomListScreen> {
     super.dispose();
   }
 
+  void _showSnack(String message, {Color color = const Color(0xFF059669)}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.info_outline_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: color,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
   Future<void> _navigateToAddRoom() async {
     final newRoom = await Navigator.push<Room>(
       context,
@@ -39,39 +58,51 @@ class _RoomListScreenState extends State<RoomListScreen> {
     );
 
     if (newRoom != null) {
-      widget.repository.addRoom(newRoom);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('Kamar ${newRoom.roomNumber} berhasil ditambahkan!'),
-                ),
-              ],
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: const Color(0xFF059669),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
+      try {
+        await widget.repository.addRoom(newRoom);
+        if (widget.repository.isOffline) {
+          _showSnack(
+            'Offline: Kamar ${newRoom.roomNumber} disimpan lokal & masuk antrean sync.',
+            color: const Color(0xFFD97706),
+          );
+        } else {
+          _showSnack('Kamar ${newRoom.roomNumber} berhasil ditambahkan!');
+        }
+      } on ApiException catch (e) {
+        final color = e.isSessionExpired || e.isRejected
+            ? const Color(0xFFE11D48)
+            : const Color(0xFFD97706);
+        _showSnack(e.message, color: color);
       }
     }
   }
 
   Future<void> _navigateToDetail(Room room) async {
-    final updatedRoom = await Navigator.push<Room>(
+    final result = await Navigator.push<RoomDetailResult>(
       context,
       MaterialPageRoute(
         builder: (context) => RoomDetailScreen(room: room),
       ),
     );
 
-    if (updatedRoom != null) {
-      widget.repository.updateRoom(updatedRoom);
+    if (result == null) return;
+
+    try {
+      if (result.deleted) {
+        await widget.repository.deleteRoom(result.room.id);
+        _showSnack(
+          widget.repository.isOffline
+              ? 'Offline: Kamar ${result.room.roomNumber} dihapus dari lokal & masuk antrean sync.'
+              : 'Kamar ${result.room.roomNumber} berhasil dihapus.',
+          color: widget.repository.isOffline
+              ? const Color(0xFFD97706)
+              : const Color(0xFF059669),
+        );
+      } else {
+        await widget.repository.updateRoom(result.room);
+      }
+    } on ApiException catch (e) {
+      _showSnack(e.message, color: const Color(0xFFE11D48));
     }
   }
 
@@ -130,11 +161,11 @@ class _RoomListScreenState extends State<RoomListScreen> {
                               ),
                             ),
                             const SizedBox(width: 14),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
+                                  const Text(
                                     'KelolaKos',
                                     style: TextStyle(
                                       fontSize: 24,
@@ -144,8 +175,11 @@ class _RoomListScreenState extends State<RoomListScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Sistem Manajemen Kamar & Hunian',
-                                    style: TextStyle(
+                                    widget.repository.currentUser != null
+                                        ? 'Halo, ${widget.repository.currentUser!.name}'
+                                        : 'Sistem Manajemen Kamar & Hunian',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
                                       fontSize: 13,
                                       color: Color(0xFF64748B),
                                       fontWeight: FontWeight.w500,
@@ -154,8 +188,79 @@ class _RoomListScreenState extends State<RoomListScreen> {
                                 ],
                               ),
                             ),
+                            IconButton(
+                              tooltip: 'Sinkronkan dengan Server',
+                              onPressed: widget.repository.isBusy
+                                  ? null
+                                  : () => widget.repository.refreshFromServer(),
+                              icon: widget.repository.isBusy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.sync_rounded, color: Color(0xFF4F46E5)),
+                            ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Opsi Koneksi & Akun',
+                              icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF475569)),
+                              onSelected: (value) async {
+                                if (value == 'toggle_offline') {
+                                  await widget.repository.setSimulatedOffline(
+                                    !widget.repository.simulatedOffline,
+                                  );
+                                } else if (value == 'corrupt_token') {
+                                  await widget.repository.corruptTokenForTesting();
+                                } else if (value == 'logout') {
+                                  await widget.repository.logout();
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                PopupMenuItem(
+                                  value: 'toggle_offline',
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        widget.repository.simulatedOffline
+                                            ? Icons.wifi_rounded
+                                            : Icons.airplanemode_active_rounded,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        widget.repository.simulatedOffline
+                                            ? 'Matikan Mode Offline'
+                                            : 'Simulasi Mode Offline',
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'corrupt_token',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.key_off_rounded, size: 18),
+                                      SizedBox(width: 8),
+                                      Text('Uji Token Rusak (401)'),
+                                    ],
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'logout',
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.logout_rounded, size: 18, color: Color(0xFFE11D48)),
+                                      SizedBox(width: 8),
+                                      Text('Keluar', style: TextStyle(color: Color(0xFFE11D48))),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
+
+                        _buildStatusBanner(),
 
                         const SizedBox(height: 20),
 
@@ -374,6 +479,151 @@ class _RoomListScreenState extends State<RoomListScreen> {
     );
       },
     );
+  }
+
+  Widget _buildStatusBanner() {
+    final err = widget.repository.lastError;
+    final notice = widget.repository.statusNotice;
+    final pending = widget.repository.pendingCount;
+    final offline = widget.repository.isOffline;
+
+    if (err != null) {
+      final isSession = err.isSessionExpired;
+      final isOfflineErr = err.isOffline;
+      final bgColor = isOfflineErr
+          ? const Color(0xFFFFFBEB)
+          : const Color(0xFFFFF1F2);
+      final borderColor = isOfflineErr
+          ? const Color(0xFFFDE68A)
+          : const Color(0xFFFECDD3);
+      final fgColor = isOfflineErr
+          ? const Color(0xFFB45309)
+          : const Color(0xFFBE123C);
+      final icon = isSession
+          ? Icons.lock_clock_rounded
+          : isOfflineErr
+              ? Icons.wifi_off_rounded
+              : Icons.report_problem_rounded;
+
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: fgColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  isOfflineErr && pending > 0
+                      ? '${err.message} ($pending perubahan menunggu sync)'
+                      : err.message,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: fgColor,
+                  ),
+                ),
+              ),
+              if (isSession)
+                TextButton(
+                  onPressed: () => widget.repository.logout(),
+                  child: const Text('Masuk Ulang'),
+                )
+              else
+                TextButton(
+                  onPressed: () => widget.repository.refreshFromServer(),
+                  child: const Text('Coba Lagi'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (offline || pending > 0) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFFDE68A)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                offline ? Icons.airplanemode_active_rounded : Icons.cloud_upload_outlined,
+                size: 18,
+                color: const Color(0xFFB45309),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  offline
+                      ? 'Mode Offline aktif — $pending perubahan tersimpan di antrean lokal.'
+                      : '$pending perubahan lokal siap disinkronkan ke server.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: widget.repository.simulatedOffline
+                    ? () => widget.repository.setSimulatedOffline(false)
+                    : () => widget.repository.refreshFromServer(),
+                child: Text(widget.repository.simulatedOffline ? 'Online-kan' : 'Sync'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (notice != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF2FF),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFC7D2FE)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFF4338CA)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  notice,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF3730A3),
+                  ),
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close_rounded, size: 16, color: Color(0xFF4338CA)),
+                onPressed: () => widget.repository.clearNotifications(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
   Widget _buildMetricCard({
