@@ -1,45 +1,23 @@
 import 'package:flutter/material.dart';
+import '../data/room_repository.dart';
 import '../models/room.dart';
 import '../widgets/room_card.dart';
 import 'add_room_screen.dart';
 import 'room_detail_screen.dart';
 
 class RoomListScreen extends StatefulWidget {
-  const RoomListScreen({super.key});
+  final RoomRepository repository;
+
+  const RoomListScreen({
+    super.key,
+    required this.repository,
+  });
 
   @override
   State<RoomListScreen> createState() => _RoomListScreenState();
 }
 
 class _RoomListScreenState extends State<RoomListScreen> {
-  // Data list di memori (dimulai dengan 3 data awal)
-  final List<Room> _rooms = [
-    const Room(
-      id: 'KOS-101',
-      roomNumber: '101',
-      roomType: 'Standard',
-      monthlyPrice: 1200000,
-      facilities: 'Kasur Single, Lemari, Meja Belajar, WiFi',
-      isOccupied: true,
-    ),
-    const Room(
-      id: 'KOS-102',
-      roomNumber: '102',
-      roomType: 'Deluxe',
-      monthlyPrice: 1600000,
-      facilities: 'AC, Kasur Queen, Kamar Mandi Dalam, Water Heater, WiFi',
-      isOccupied: false,
-    ),
-    const Room(
-      id: 'KOS-201',
-      roomNumber: '201',
-      roomType: 'VIP',
-      monthlyPrice: 2200000,
-      facilities: 'AC, Smart TV, Balkon Pribadi, Kulkas Mini, WiFi Cepat',
-      isOccupied: false,
-    ),
-  ];
-
   String _searchQuery = '';
   String _selectedFilter = 'Semua'; // 'Semua', 'Tersedia', 'Terisi'
   final TextEditingController _searchController = TextEditingController();
@@ -50,36 +28,18 @@ class _RoomListScreenState extends State<RoomListScreen> {
     super.dispose();
   }
 
-  List<Room> get _filteredRooms {
-    return _rooms.where((room) {
-      // Filter status
-      if (_selectedFilter == 'Tersedia' && room.isOccupied) return false;
-      if (_selectedFilter == 'Terisi' && !room.isOccupied) return false;
-
-      // Filter pencarian
-      if (_searchQuery.isNotEmpty) {
-        final query = _searchQuery.toLowerCase();
-        final matchNumber = room.roomNumber.toLowerCase().contains(query);
-        final matchType = room.roomType.toLowerCase().contains(query);
-        final matchFac = room.facilities.toLowerCase().contains(query);
-        return matchNumber || matchType || matchFac;
-      }
-      return true;
-    }).toList();
-  }
-
   Future<void> _navigateToAddRoom() async {
     final newRoom = await Navigator.push<Room>(
       context,
       MaterialPageRoute(
-        builder: (context) => const AddRoomScreen(),
+        builder: (context) => AddRoomScreen(
+          roomId: widget.repository.generateRoomId(),
+        ),
       ),
     );
 
     if (newRoom != null) {
-      setState(() {
-        _rooms.add(newRoom);
-      });
+      widget.repository.addRoom(newRoom);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -88,7 +48,9 @@ class _RoomListScreenState extends State<RoomListScreen> {
               children: [
                 const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
                 const SizedBox(width: 10),
-                Text('Kamar ${newRoom.roomNumber} berhasil ditambahkan!'),
+                Expanded(
+                  child: Text('Kamar ${newRoom.roomNumber} berhasil ditambahkan!'),
+                ),
               ],
             ),
             behavior: SnackBarBehavior.floating,
@@ -101,9 +63,6 @@ class _RoomListScreenState extends State<RoomListScreen> {
   }
 
   Future<void> _navigateToDetail(Room room) async {
-    final originalIndex = _rooms.indexWhere((r) => r.id == room.id);
-    if (originalIndex == -1) return;
-
     final updatedRoom = await Navigator.push<Room>(
       context,
       MaterialPageRoute(
@@ -112,18 +71,22 @@ class _RoomListScreenState extends State<RoomListScreen> {
     );
 
     if (updatedRoom != null) {
-      setState(() {
-        _rooms[originalIndex] = updatedRoom;
-      });
+      widget.repository.updateRoom(updatedRoom);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalCount = _rooms.length;
-    final availableCount = _rooms.where((r) => !r.isOccupied).length;
-    final occupiedCount = totalCount - availableCount;
-    final displayRooms = _filteredRooms;
+    return ListenableBuilder(
+      listenable: widget.repository,
+      builder: (context, _) {
+        final totalCount = widget.repository.totalCount;
+        final availableCount = widget.repository.availableCount;
+        final occupiedCount = widget.repository.occupiedCount;
+        final displayRooms = widget.repository.filterRooms(
+          statusFilter: _selectedFilter,
+          searchQuery: _searchQuery,
+        );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -167,27 +130,29 @@ class _RoomListScreenState extends State<RoomListScreen> {
                               ),
                             ),
                             const SizedBox(width: 14),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'KelolaKos',
-                                  style: TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0F172A),
-                                    letterSpacing: -0.5,
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'KelolaKos',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                      letterSpacing: -0.5,
+                                    ),
                                   ),
-                                ),
-                                const Text(
-                                  'Sistem Manajemen Kamar & Hunian',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
-                                    fontWeight: FontWeight.w500,
+                                  Text(
+                                    'Sistem Manajemen Kamar & Hunian',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF64748B),
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -407,6 +372,8 @@ class _RoomListScreenState extends State<RoomListScreen> {
         ),
       ),
     );
+      },
+    );
   }
 
   Widget _buildMetricCard({
@@ -444,13 +411,17 @@ class _RoomListScreenState extends State<RoomListScreen> {
                 ),
                 child: Icon(icon, size: 16, color: accentColor),
               ),
-              Text(
-                count,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: accentColor,
-                  letterSpacing: -0.5,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  count,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: accentColor,
+                    letterSpacing: -0.5,
+                  ),
                 ),
               ),
             ],

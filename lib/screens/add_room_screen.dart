@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import '../models/room.dart';
 
 class AddRoomScreen extends StatefulWidget {
-  const AddRoomScreen({super.key});
+  final String? roomId;
+
+  const AddRoomScreen({
+    super.key,
+    this.roomId,
+  });
 
   @override
   State<AddRoomScreen> createState() => _AddRoomScreenState();
@@ -55,12 +60,19 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
 
   void _submitForm() {
     if (_formKey.currentState!.validate()) {
+      final cleanedFacilities = _facilitiesController.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .join(', ');
+
       final newRoom = Room(
-        id: 'KOS-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+        id: widget.roomId ??
+            'KOS-${DateTime.now().millisecondsSinceEpoch % 100000}',
         roomNumber: _roomNumberController.text.trim(),
         roomType: _selectedRoomType,
         monthlyPrice: int.parse(_priceController.text.trim()),
-        facilities: _facilitiesController.text.trim(),
+        facilities: cleanedFacilities,
         isOccupied: _isOccupied,
       );
 
@@ -194,12 +206,15 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
                                       ),
                                     ),
                                     child: Center(
-                                      child: Text(
-                                        type,
-                                        style: TextStyle(
-                                          color: isSelected ? Colors.white : const Color(0xFF334155),
-                                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                                          fontSize: 13,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          type,
+                                          style: TextStyle(
+                                            color: isSelected ? Colors.white : const Color(0xFF334155),
+                                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -276,6 +291,12 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
                             if (value == null || value.trim().isEmpty) {
                               return 'Fasilitas kamar tidak boleh kosong';
                             }
+                            final hasItem = value
+                                .split(',')
+                                .any((item) => item.trim().isNotEmpty);
+                            if (!hasItem) {
+                              return 'Masukkan minimal satu nama fasilitas yang valid';
+                            }
                             return null;
                           },
                         ),
@@ -304,41 +325,44 @@ class _AddRoomScreenState extends State<AddRoomScreen> {
                         const SizedBox(height: 20),
 
                         // Input 5: Status Awal Switch
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: _isOccupied ? const Color(0xFFFFF1F2) : const Color(0xFFECFDF5),
+                        Material(
+                          color: _isOccupied ? const Color(0xFFFFF1F2) : const Color(0xFFECFDF5),
+                          shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
+                            side: BorderSide(
                               color: _isOccupied ? const Color(0xFFFECDD3) : const Color(0xFFA7F3D0),
                             ),
                           ),
-                          child: SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              _isOccupied ? 'Kamar Langsung Terisi' : 'Kamar Kosong (Tersedia)',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: _isOccupied ? const Color(0xFFBE123C) : const Color(0xFF047857),
+                          clipBehavior: Clip.antiAlias,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            child: SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                _isOccupied ? 'Kamar Langsung Terisi' : 'Kamar Kosong (Tersedia)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: _isOccupied ? const Color(0xFFBE123C) : const Color(0xFF047857),
+                                ),
                               ),
-                            ),
-                            subtitle: Text(
-                              _isOccupied
-                                  ? 'Penghuni sudah ada di kamar ini'
-                                  : 'Kamar siap dipromosikan & disewakan',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: _isOccupied ? const Color(0xFFE11D48) : const Color(0xFF059669),
+                              subtitle: Text(
+                                _isOccupied
+                                    ? 'Penghuni sudah ada di kamar ini'
+                                    : 'Kamar siap dipromosikan & disewakan',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: _isOccupied ? const Color(0xFFE11D48) : const Color(0xFF059669),
+                                ),
                               ),
+                              value: _isOccupied,
+                              activeThumbColor: const Color(0xFFE11D48),
+                              onChanged: (bool val) {
+                                setState(() {
+                                  _isOccupied = val;
+                                });
+                              },
                             ),
-                            value: _isOccupied,
-                            activeThumbColor: const Color(0xFFE11D48),
-                            onChanged: (bool val) {
-                              setState(() {
-                                _isOccupied = val;
-                              });
-                            },
                           ),
                         ),
                       ],

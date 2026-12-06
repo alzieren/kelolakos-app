@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'data/room_repository.dart';
 import 'screens/room_list_screen.dart';
 
 void main() {
-  runApp(const KelolaKosApp());
+  runApp(KelolaKosApp());
 }
 
 class KelolaKosApp extends StatelessWidget {
-  const KelolaKosApp({super.key});
+  final RoomRepository repository;
+
+  KelolaKosApp({
+    super.key,
+    RoomRepository? repository,
+  }) : repository = repository ?? RoomRepository();
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +46,7 @@ class KelolaKosApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const RoomListScreen(),
+      home: RoomListScreen(repository: repository),
     );
   }
 }

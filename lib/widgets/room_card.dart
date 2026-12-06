@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/room.dart';
+import '../utils/facility_icons.dart';
 
 class RoomCard extends StatelessWidget {
   final Room room;
@@ -10,24 +11,6 @@ class RoomCard extends StatelessWidget {
     required this.room,
     this.onTap,
   });
-
-  IconData _getFacilityIcon(String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('ac')) return Icons.ac_unit_rounded;
-    if (lower.contains('wifi')) return Icons.wifi_rounded;
-    if (lower.contains('queen') || lower.contains('king')) return Icons.king_bed_rounded;
-    if (lower.contains('kasur') || lower.contains('bed')) return Icons.single_bed_rounded;
-    if (lower.contains('kamar mandi') || lower.contains('toilet') || lower.contains('wc')) {
-      return Icons.shower_rounded;
-    }
-    if (lower.contains('heater') || lower.contains('air hangat')) return Icons.hot_tub_rounded;
-    if (lower.contains('tv')) return Icons.tv_rounded;
-    if (lower.contains('balkon')) return Icons.balcony_rounded;
-    if (lower.contains('kulkas')) return Icons.kitchen_rounded;
-    if (lower.contains('meja') || lower.contains('belajar')) return Icons.desk_rounded;
-    if (lower.contains('lemari')) return Icons.checkroom_rounded;
-    return Icons.check_circle_outline_rounded;
-  }
 
   Color _getTypeColor(String type) {
     switch (type.toLowerCase()) {
@@ -130,7 +113,10 @@ class RoomCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
                                 'Kamar ${room.roomNumber}',
@@ -141,7 +127,6 @@ class RoomCard extends StatelessWidget {
                                   letterSpacing: -0.3,
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               // Type pill
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -172,6 +157,7 @@ class RoomCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
 
                     // Status Badge with glowing dot
                     Container(
@@ -228,17 +214,20 @@ class RoomCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              _getFacilityIcon(f),
+                              facilityIconFor(f),
                               size: 13,
                               color: const Color(0xFF64748B),
                             ),
                             const SizedBox(width: 5),
-                            Text(
-                              f,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF475569),
-                                fontWeight: FontWeight.w500,
+                            Flexible(
+                              child: Text(
+                                f,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF475569),
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ],
@@ -275,43 +264,45 @@ class RoomCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Harga Sewa',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Harga Sewa',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF94A3B8),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              'Rp ${room.formattedPrice}',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF4F46E5),
-                                letterSpacing: -0.2,
+                          const SizedBox(height: 2),
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Rp ${room.formattedPrice}',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF4F46E5),
+                                  letterSpacing: -0.2,
+                                ),
                               ),
-                            ),
-                            const Text(
-                              ' /bulan',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF64748B),
+                              const Text(
+                                ' /bulan',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 12),
 
                     // Action prompt
                     Row(

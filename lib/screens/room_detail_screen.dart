@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/room.dart';
+import '../utils/facility_icons.dart';
 
 class RoomDetailScreen extends StatefulWidget {
   final Room room;
@@ -39,10 +40,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               size: 20,
             ),
             const SizedBox(width: 10),
-            Text(
-              _currentRoom.isOccupied
-                  ? 'Status diubah: Kamar ditandai Terisi'
-                  : 'Status diubah: Kamar ditandai Tersedia',
+            Expanded(
+              child: Text(
+                _currentRoom.isOccupied
+                    ? 'Status diubah: Kamar ditandai Terisi'
+                    : 'Status diubah: Kamar ditandai Tersedia',
+              ),
             ),
           ],
         ),
@@ -52,24 +55,6 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
         duration: const Duration(seconds: 2),
       ),
     );
-  }
-
-  IconData _getFacilityIcon(String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('ac')) return Icons.ac_unit_rounded;
-    if (lower.contains('wifi')) return Icons.wifi_rounded;
-    if (lower.contains('queen') || lower.contains('king')) return Icons.king_bed_rounded;
-    if (lower.contains('kasur') || lower.contains('bed')) return Icons.single_bed_rounded;
-    if (lower.contains('kamar mandi') || lower.contains('toilet') || lower.contains('wc')) {
-      return Icons.shower_rounded;
-    }
-    if (lower.contains('heater') || lower.contains('air hangat')) return Icons.hot_tub_rounded;
-    if (lower.contains('tv')) return Icons.tv_rounded;
-    if (lower.contains('balkon')) return Icons.balcony_rounded;
-    if (lower.contains('kulkas')) return Icons.kitchen_rounded;
-    if (lower.contains('meja') || lower.contains('belajar')) return Icons.desk_rounded;
-    if (lower.contains('lemari')) return Icons.checkroom_rounded;
-    return Icons.check_circle_outline_rounded;
   }
 
   @override
@@ -131,53 +116,59 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Tipe: ${_currentRoom.roomType}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  'Tipe: ${_currentRoom.roomType}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: isOccupied
-                                    ? const Color(0xFFE11D48)
-                                    : const Color(0xFF10B981),
-                                borderRadius: BorderRadius.circular(30),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isOccupied ? Icons.person_rounded : Icons.check_circle_rounded,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    isOccupied ? 'Sedang Terisi' : 'Tersedia',
-                                    style: const TextStyle(
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isOccupied
+                                      ? const Color(0xFFE11D48)
+                                      : const Color(0xFF10B981),
+                                  borderRadius: BorderRadius.circular(30),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isOccupied ? Icons.person_rounded : Icons.check_circle_rounded,
+                                      size: 14,
                                       color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      isOccupied ? 'Sedang Terisi' : 'Tersedia',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 18),
                         Text(
@@ -200,13 +191,17 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                         ),
                         const SizedBox(height: 18),
                         Container(
+                          width: double.infinity,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               const Text(
                                 'Tarif Sewa Bulanan',
@@ -255,12 +250,14 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                           children: [
                             Icon(Icons.stars_rounded, color: Color(0xFF4F46E5), size: 20),
                             SizedBox(width: 8),
-                            Text(
-                              'Fasilitas Ruangan',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
+                            Expanded(
+                              child: Text(
+                                'Fasilitas Ruangan',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
                               ),
                             ),
                           ],
@@ -280,14 +277,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(_getFacilityIcon(f), size: 16, color: const Color(0xFF4F46E5)),
+                                  Icon(facilityIconFor(f), size: 16, color: const Color(0xFF4F46E5)),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    f,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      color: Color(0xFF334155),
+                                  Flexible(
+                                    child: Text(
+                                      f,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: Color(0xFF334155),
+                                      ),
                                     ),
                                   ),
                                 ],
