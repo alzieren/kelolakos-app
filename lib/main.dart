@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'data/room_repository.dart';
 import 'screens/auth_screen.dart';
 import 'screens/room_list_screen.dart';
+import 'services/device_services.dart';
 
 void main() {
   runApp(KelolaKosApp());
@@ -16,7 +17,8 @@ class KelolaKosApp extends StatefulWidget {
     super.key,
     RoomRepository? repository,
     this.autoInitialize = true,
-  }) : repository = repository ?? RoomRepository();
+  }) : repository = repository ??
+            RoomRepository(connectivityWatcher: PlusConnectivityWatcher());
 
   @override
   State<KelolaKosApp> createState() => _KelolaKosAppState();

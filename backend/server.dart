@@ -168,11 +168,14 @@ Future<void> _handleRequest(HttpRequest request, _ServerStore store) async {
           return;
         }
 
-        final id = (requestedId != null && requestedId.isNotEmpty)
+        final idCandidate = (requestedId != null && requestedId.isNotEmpty)
             ? requestedId
             : store.nextRoomId();
 
-        final existingIndex = store.rooms.indexWhere((r) => r['id'] == id);
+        // Prevent overwriting another device's room if the requested ID already exists.
+        final idAlreadyExists = store.rooms.any((r) => r['id'] == idCandidate);
+        final id = idAlreadyExists ? store.nextRoomId() : idCandidate;
+
         final newRoom = {
           'id': id,
           'roomNumber': roomNumber,
@@ -180,14 +183,12 @@ Future<void> _handleRequest(HttpRequest request, _ServerStore store) async {
           'monthlyPrice': monthlyPrice,
           'facilities': facilities,
           'isOccupied': isOccupied,
+          'photoPath': body['photoPath'],
+          'locationLabel': body['locationLabel'],
           'updatedAt': updatedAt,
         };
 
-        if (existingIndex != -1) {
-          store.rooms[existingIndex] = newRoom;
-        } else {
-          store.rooms.add(newRoom);
-        }
+        store.rooms.add(newRoom);
         await store.save();
 
         await _sendJson(request.response, HttpStatus.created, {'room': newRoom});
@@ -259,6 +260,12 @@ Future<void> _handleRequest(HttpRequest request, _ServerStore store) async {
           }
           if (body.containsKey('isOccupied')) {
             existing['isOccupied'] = body['isOccupied'] == true;
+          }
+          if (body.containsKey('photoPath')) {
+            existing['photoPath'] = body['photoPath'];
+          }
+          if (body.containsKey('locationLabel')) {
+            existing['locationLabel'] = body['locationLabel'];
           }
           existing['updatedAt'] =
               (body['updatedAt'] as String?) ?? DateTime.now().toUtc().toIso8601String();

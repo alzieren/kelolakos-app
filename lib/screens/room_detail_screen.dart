@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../data/room_repository.dart';
 import '../models/room.dart';
+import '../services/api_exception.dart';
 import '../utils/facility_icons.dart';
 
 class RoomDetailResult {
@@ -14,10 +16,12 @@ class RoomDetailResult {
 
 class RoomDetailScreen extends StatefulWidget {
   final Room room;
+  final RoomRepository? repository;
 
   const RoomDetailScreen({
     super.key,
     required this.room,
+    this.repository,
   });
 
   @override
@@ -26,6 +30,7 @@ class RoomDetailScreen extends StatefulWidget {
 
 class _RoomDetailScreenState extends State<RoomDetailScreen> {
   late Room _currentRoom;
+  bool _hasChanged = false;
 
   @override
   void initState() {
@@ -33,13 +38,33 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     _currentRoom = widget.room;
   }
 
-  void _toggleStatus() {
+  Future<void> _toggleStatus() async {
+    final nextRoom = _currentRoom.copyWith(
+      isOccupied: !_currentRoom.isOccupied,
+    );
     setState(() {
-      _currentRoom = _currentRoom.copyWith(
-        isOccupied: !_currentRoom.isOccupied,
-      );
+      _currentRoom = nextRoom;
+      _hasChanged = true;
     });
 
+    // Persist immediately so force-closing does not lose the status change.
+    if (widget.repository != null) {
+      try {
+        await widget.repository!.updateRoom(nextRoom);
+      } on ApiException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.message),
+              backgroundColor: const Color(0xFFE11D48),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -108,7 +133,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
       canPop: false,
       onPopInvokedWithResult: (bool didPop, dynamic result) {
         if (didPop) return;
-        Navigator.pop(context, RoomDetailResult(room: _currentRoom));
+        Navigator.pop(
+          context,
+          _hasChanged ? RoomDetailResult(room: _currentRoom) : null,
+        );
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
@@ -119,7 +147,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
             icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
             onPressed: () => Navigator.pop(
               context,
-              RoomDetailResult(room: _currentRoom),
+              _hasChanged ? RoomDetailResult(room: _currentRoom) : null,
             ),
           ),
           title: Text(
@@ -410,6 +438,26 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                           iconColor: const Color(0xFF64748B),
                           iconBg: const Color(0xFFF1F5F9),
                         ),
+                        if (_currentRoom.locationLabel != null) ...[
+                          const Divider(height: 20, color: Color(0xFFF1F5F9)),
+                          _buildInfoItem(
+                            icon: Icons.location_on_outlined,
+                            title: 'Koordinat Lokasi',
+                            value: _currentRoom.locationLabel!,
+                            iconColor: const Color(0xFF0284C7),
+                            iconBg: const Color(0xFFE0F2FE),
+                          ),
+                        ],
+                        if (_currentRoom.photoPath != null) ...[
+                          const Divider(height: 20, color: Color(0xFFF1F5F9)),
+                          _buildInfoItem(
+                            icon: Icons.photo_camera_outlined,
+                            title: 'Berkas Foto Kamar',
+                            value: _currentRoom.photoPath!,
+                            iconColor: const Color(0xFF9333EA),
+                            iconBg: const Color(0xFFFAF5FF),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -446,7 +494,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                   OutlinedButton.icon(
                     onPressed: () => Navigator.pop(
                       context,
-                      RoomDetailResult(room: _currentRoom),
+                      _hasChanged ? RoomDetailResult(room: _currentRoom) : null,
                     ),
                     icon: const Icon(Icons.arrow_back_rounded, size: 18),
                     label: const Text(

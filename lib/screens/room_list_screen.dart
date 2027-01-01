@@ -19,8 +19,6 @@ class RoomListScreen extends StatefulWidget {
 }
 
 class _RoomListScreenState extends State<RoomListScreen> {
-  String _searchQuery = '';
-  String _selectedFilter = 'Semua'; // 'Semua', 'Tersedia', 'Terisi'
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -52,7 +50,8 @@ class _RoomListScreenState extends State<RoomListScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => AddRoomScreen(
-          roomId: widget.repository.generateRoomId(),
+          mediaService: widget.repository.mediaService,
+          locationService: widget.repository.locationService,
         ),
       ),
     );
@@ -81,26 +80,25 @@ class _RoomListScreenState extends State<RoomListScreen> {
     final result = await Navigator.push<RoomDetailResult>(
       context,
       MaterialPageRoute(
-        builder: (context) => RoomDetailScreen(room: room),
+        builder: (context) => RoomDetailScreen(
+          room: room,
+          repository: widget.repository,
+        ),
       ),
     );
 
-    if (result == null) return;
+    if (result == null || !result.deleted) return;
 
     try {
-      if (result.deleted) {
-        await widget.repository.deleteRoom(result.room.id);
-        _showSnack(
-          widget.repository.isOffline
-              ? 'Offline: Kamar ${result.room.roomNumber} dihapus dari lokal & masuk antrean sync.'
-              : 'Kamar ${result.room.roomNumber} berhasil dihapus.',
-          color: widget.repository.isOffline
-              ? const Color(0xFFD97706)
-              : const Color(0xFF059669),
-        );
-      } else {
-        await widget.repository.updateRoom(result.room);
-      }
+      await widget.repository.deleteRoom(result.room.id);
+      _showSnack(
+        widget.repository.isOffline
+            ? 'Offline: Kamar ${result.room.roomNumber} dihapus dari lokal & masuk antrean sync.'
+            : 'Kamar ${result.room.roomNumber} berhasil dihapus.',
+        color: widget.repository.isOffline
+            ? const Color(0xFFD97706)
+            : const Color(0xFF059669),
+      );
     } on ApiException catch (e) {
       _showSnack(e.message, color: const Color(0xFFE11D48));
     }
@@ -114,10 +112,8 @@ class _RoomListScreenState extends State<RoomListScreen> {
         final totalCount = widget.repository.totalCount;
         final availableCount = widget.repository.availableCount;
         final occupiedCount = widget.repository.occupiedCount;
-        final displayRooms = widget.repository.filterRooms(
-          statusFilter: _selectedFilter,
-          searchQuery: _searchQuery,
-        );
+        final searchQuery = widget.repository.searchQuery;
+        final displayRooms = widget.repository.filteredRooms;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -317,11 +313,7 @@ class _RoomListScreenState extends State<RoomListScreen> {
                           ),
                           child: TextField(
                             controller: _searchController,
-                            onChanged: (val) {
-                              setState(() {
-                                _searchQuery = val;
-                              });
-                            },
+                            onChanged: widget.repository.setSearchQuery,
                             decoration: InputDecoration(
                               hintText: 'Cari nomor kamar, tipe, atau fasilitas...',
                               hintStyle: const TextStyle(
@@ -332,14 +324,12 @@ class _RoomListScreenState extends State<RoomListScreen> {
                                 Icons.search_rounded,
                                 color: Color(0xFF64748B),
                               ),
-                              suffixIcon: _searchQuery.isNotEmpty
+                              suffixIcon: searchQuery.isNotEmpty
                                   ? IconButton(
                                       icon: const Icon(Icons.clear_rounded, size: 20),
                                       onPressed: () {
                                         _searchController.clear();
-                                        setState(() {
-                                          _searchQuery = '';
-                                        });
+                                        widget.repository.setSearchQuery('');
                                       },
                                     )
                                   : null,
@@ -407,7 +397,7 @@ class _RoomListScreenState extends State<RoomListScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _searchQuery.isNotEmpty
+                          searchQuery.isNotEmpty
                               ? 'Coba gunakan kata kunci pencarian yang lain.'
                               : 'Belum ada data kamar dengan status terpilih.',
                           textAlign: TextAlign.center,
@@ -416,14 +406,12 @@ class _RoomListScreenState extends State<RoomListScreen> {
                             fontSize: 13,
                           ),
                         ),
-                        if (_searchQuery.isNotEmpty) ...[
+                        if (searchQuery.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           TextButton.icon(
                             onPressed: () {
                               _searchController.clear();
-                              setState(() {
-                                _searchQuery = '';
-                              });
+                              widget.repository.setSearchQuery('');
                             },
                             icon: const Icon(Icons.refresh_rounded, size: 18),
                             label: const Text('Reset Pencarian'),
@@ -691,14 +679,10 @@ class _RoomListScreenState extends State<RoomListScreen> {
   }
 
   Widget _buildFilterChip(String label, int count) {
-    final isSelected = _selectedFilter == label;
+    final isSelected = widget.repository.selectedFilter == label;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        setState(() {
-          _selectedFilter = label;
-        });
-      },
+      onTap: () => widget.repository.setSelectedFilter(label),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),

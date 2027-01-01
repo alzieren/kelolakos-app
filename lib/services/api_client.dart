@@ -79,6 +79,8 @@ class ApiClient {
         'monthlyPrice': room.monthlyPrice,
         'facilities': room.facilities,
         'isOccupied': room.isOccupied,
+        'photoPath': room.photoPath,
+        'locationLabel': room.locationLabel,
         'updatedAt': room.updatedAt.toUtc().toIso8601String(),
       },
     );
@@ -96,6 +98,8 @@ class ApiClient {
         'monthlyPrice': room.monthlyPrice,
         'facilities': room.facilities,
         'isOccupied': room.isOccupied,
+        'photoPath': room.photoPath,
+        'locationLabel': room.locationLabel,
         'updatedAt': room.updatedAt.toUtc().toIso8601String(),
       },
     );

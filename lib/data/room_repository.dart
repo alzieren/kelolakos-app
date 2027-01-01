@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import '../models/auth_user.dart';
@@ -5,19 +6,30 @@ import '../models/room.dart';
 import '../services/api_client.dart';
 import '../services/api_exception.dart';
 import '../services/auth_storage.dart';
+import '../services/device_services.dart';
 import 'local_room_store.dart';
 
-/// Coordinates REST API calls, secure auth session persistence,
-/// local room caching, and the offline mutation queue.
+/// Centralized application state & data coordinator:
+/// manages REST API calls, secure auth session persistence,
+/// local room caching, offline mutation queue, search/filter state,
+/// and device services (media & GPS location).
 class RoomRepository extends ChangeNotifier {
   final ApiClient _api;
   final LocalRoomStorage _localStore;
   final AuthStorage _authStorage;
+  final DeviceMediaService mediaService;
+  final DeviceLocationService locationService;
+  final ConnectivityWatcher? connectivityWatcher;
+
+  StreamSubscription<bool>? _connectivitySub;
 
   List<Room> _rooms = [];
   List<PendingMutation> _queue = [];
   AuthSession? _session;
   int _nextSequence = 202;
+
+  String _searchQuery = '';
+  String _selectedFilter = 'Semua'; // 'Semua', 'Tersedia', 'Terisi'
 
   bool _isInitializing = true;
   bool _isBusy = false;
@@ -30,9 +42,14 @@ class RoomRepository extends ChangeNotifier {
     ApiClient? apiClient,
     LocalRoomStorage? localStorage,
     AuthStorage? authStorage,
+    DeviceMediaService? mediaService,
+    DeviceLocationService? locationService,
+    this.connectivityWatcher,
   })  : _api = apiClient ?? ApiClient(),
         _localStore = localStorage ?? SharedPreferencesRoomStorage(),
-        _authStorage = authStorage ?? SecureAuthStorage();
+        _authStorage = authStorage ?? SecureAuthStorage(),
+        mediaService = mediaService ?? ImagePickerMediaService(),
+        locationService = locationService ?? GeolocatorLocationService();
 
   UnmodifiableListView<Room> get rooms => UnmodifiableListView(_rooms);
   UnmodifiableListView<PendingMutation> get pendingMutations =>
@@ -42,6 +59,9 @@ class RoomRepository extends ChangeNotifier {
   String? get authToken => _session?.token;
   bool get isAuthenticated =>
       _session != null && _session!.token.isNotEmpty;
+
+  String get searchQuery => _searchQuery;
+  String get selectedFilter => _selectedFilter;
 
   bool get isInitializing => _isInitializing;
   bool get isBusy => _isBusy;
@@ -55,8 +75,26 @@ class RoomRepository extends ChangeNotifier {
   int get availableCount => _rooms.where((r) => !r.isOccupied).length;
   int get occupiedCount => _rooms.where((r) => r.isOccupied).length;
 
+  List<Room> get filteredRooms => filterRooms(
+        statusFilter: _selectedFilter,
+        searchQuery: _searchQuery,
+      );
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setSelectedFilter(String filter) {
+    if (_selectedFilter == filter) return;
+    _selectedFilter = filter;
+    notifyListeners();
+  }
+
   String generateRoomId() {
-    final id = 'KOS-$_nextSequence';
+    final suffix = DateTime.now().microsecondsSinceEpoch % 10000;
+    final id = 'KOS-$_nextSequence-$suffix';
     _nextSequence++;
     return id;
   }
@@ -105,6 +143,21 @@ class RoomRepository extends ChangeNotifier {
     if (isAuthenticated && !_simulatedOffline) {
       await refreshFromServer();
     }
+
+    _connectivitySub ??= connectivityWatcher?.onOnlineChanged.listen((online) {
+      if (online &&
+          !_simulatedOffline &&
+          isAuthenticated &&
+          (_queue.isNotEmpty || _isOffline)) {
+        refreshFromServer();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _connectivitySub?.cancel();
+    super.dispose();
   }
 
   void _recomputeSequence() {
@@ -244,7 +297,9 @@ class RoomRepository extends ChangeNotifier {
   }
 
   Future<void> addRoom(Room room) async {
+    final assignedId = room.id.trim().isEmpty ? generateRoomId() : room.id;
     final pendingRoom = room.copyWith(
+      id: assignedId,
       updatedAt: DateTime.now().toUtc(),
       isPendingSync: true,
     );

@@ -2,6 +2,36 @@
 
 Semua perubahan penting pada proyek **KelolaKos** dicatat di berkas ini.
 
+## [gate-3] — Arsitektur & Kualitas (2027-01-01)
+
+### 1. Ringkasan Fitur
+- **State Terpusat di `RoomRepository`**: memusatkan seluruh state aplikasi (daftar kamar, filter status, kueri pencarian, status autentikasi, status sinkronisasi/offline, serta error) pada satu `ChangeNotifier` (`lib/data/room_repository.dart`). `setState` pada widget kini hanya digunakan untuk state lokal satu widget (seperti visibilitas kata sandi, pilihan form sementara, dan loading lokal).
+- **Perbaikan 5 Temuan Evaluasi G2**:
+  1. Menekan tombol kembali dari `RoomDetailScreen` tanpa perubahan tidak lagi mengirim `PATCH /rooms/:id` ke server.
+  2. Menekan tombol *"Tandai Sebagai Terisi/Tersedia"* langsung menyimpan perubahan ke `RoomRepository` dan cache lokal tanpa menunggu tombol kembali.
+  3. `POST /rooms` di `backend/server.dart` tidak lagi menimpa kamar lain jika ID kebetulan sama, dan pembuatan ID di klien hanya dilakukan saat kamar disimpan.
+  4. Menambahkan `ConnectivityWatcher` (`connectivity_plus`) untuk memicu sinkronisasi otomatis saat koneksi jaringan asli pulih.
+  5. Mendukung input harga bertitik ribuan (mis. `1.500.000`) melalui `Room.parsePrice`.
+- **Dua Fitur Perangkat dalam Alur Aplikasi**:
+  1. **Kamera & Galeri (`image_picker`)**: melampirkan foto kamar pada `AddRoomScreen` melalui `DeviceMediaService`, lengkap dengan penanganan izin ditolak dan platform desktop yang tidak mendukung kamera.
+  2. **Lokasi GPS (`geolocator`)**: mengambil koordinat lokasi kos pada `AddRoomScreen` melalui `DeviceLocationService`, dengan penanganan layanan lokasi mati, izin ditolak/permanen, dan perangkat tidak mendukung.
+- **Pengujian Terstruktur (8 Test)**: 5 test logika/domain (`test/domain_logic_test.dart`) dan 3 widget test (`test/widget_test.dart`), termasuk jalur error izin perangkat dan tata letak responsif 150%.
+
+### 2. Keputusan Arsitektur
+- **State Management yang Dipilih**: `ChangeNotifier` terpusat (`RoomRepository`) dipasangkan dengan `ListenableBuilder` bawaan Flutter dan abstraksi layanan (`DeviceMediaService`, `DeviceLocationService`, `ConnectivityWatcher`) yang dapat disuntikkan melalui konstruktor. Pendekatan ini menjaga dependensi tetap ringan, konsisten di seluruh layar, dan mudah diuji tanpa mock framework rumit.
+- **Yang Ditolak**: Penggunaan `Bloc` / `Riverpod` dengan *code generation* ditolak pada tahap ini karena menambah kompleksitas boilerplate dan kurva belajar yang belum sebanding dengan ukuran domain KelolaKos saat ini (1 entitas utama + autentikasi).
+- **Rencana Jika Aplikasi Tumbuh 10× Lipat**: Memecah `RoomRepository` menjadi store per domain (`AuthStore`, `RoomStore`, `SyncCoordinator`, `TenantStore`) dan memindahkan wiring ke `Provider` / `Riverpod` agar cakupan *rebuild* UI lebih granular per bagian layar tanpa ketergantungan manual antar-layar.
+
+### 3. Deklarasi AI & Saran AI yang Ditolak
+- **Deklarasi AI**: Dibantu oleh **Antigravity (Gemini 4 Hydrogen)** untuk memusatkan state pencarian/filter di `RoomRepository`, menerapkan 5 perbaikan hasil evaluasi G2, membungkus layanan kamera (`image_picker`) dan GPS (`geolocator`), menyusun 8 test logika & UI, serta memverifikasi `flutter analyze` dan `flutter test --coverage`.
+- **Satu Saran AI yang Ditolak**:
+  - **Saran AI**: Menambahkan paket `flutter_bloc` beserta `freezed` + `build_runner` untuk memisahkan setiap event/state menjadi file *bloc* terpisah di semua layar.
+  - **Keberatan**: Untuk aplikasi dengan 4 layar dan 1 entitas utama (`Room`), pola tersebut terlalu banyak *boilerplate* dan memperlambat iterasi *code-gen* di lingkungan pengembangan lokal.
+  - **Yang Dikerjakan Sebagai Gantinya**: Tetap menggunakan `ChangeNotifier` + `ListenableBuilder` dengan memusatkan seluruh state bersama ke `RoomRepository` dan menyuntikkan layanan perangkat lewat antarmuka abstrak, sehingga arsitektur tetap bersih, konsisten, dan mudah diuji.
+
+### 4. Video Demo
+- Link YouTube (Unlisted, maks. 5 menit): `[TEMPEL_LINK_YOUTUBE_UNLISTED_G3_DI_SINI]`
+
 ## [gate-2] — Data, REST API, & Offline Sync (2026-12-06)
 
 ### 1. Ringkasan Fitur

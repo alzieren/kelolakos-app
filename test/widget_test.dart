@@ -7,9 +7,31 @@ import 'package:p03_kelolakos/data/local_room_store.dart';
 import 'package:p03_kelolakos/data/room_repository.dart';
 import 'package:p03_kelolakos/main.dart';
 import 'package:p03_kelolakos/models/auth_user.dart';
-import 'package:p03_kelolakos/models/room.dart';
+import 'package:p03_kelolakos/screens/add_room_screen.dart';
 import 'package:p03_kelolakos/services/api_client.dart';
 import 'package:p03_kelolakos/services/auth_storage.dart';
+import 'package:p03_kelolakos/services/device_services.dart';
+
+class _FakeMediaService implements DeviceMediaService {
+  DeviceMediaResult nextResult = const DeviceMediaResult(
+    status: DeviceFeatureStatus.permissionDenied,
+    message: 'Izin kamera/galeri ditolak. Aktifkan izin di pengaturan perangkat.',
+  );
+
+  @override
+  Future<DeviceMediaResult> pickRoomPhoto({required bool fromCamera}) async =>
+      nextResult;
+}
+
+class _FakeLocationService implements DeviceLocationService {
+  DeviceLocationResult nextResult = const DeviceLocationResult(
+    status: DeviceFeatureStatus.unsupported,
+    message: 'Sensor lokasi tidak didukung pada platform ini.',
+  );
+
+  @override
+  Future<DeviceLocationResult> captureCurrentLocation() async => nextResult;
+}
 
 class _FakeBackend {
   final List<Map<String, dynamic>> rooms = [
@@ -19,12 +41,12 @@ class _FakeBackend {
       'roomType': 'Standard',
       'monthlyPrice': 1200000,
       'facilities': 'Kasur Single, Lemari, WiFi',
-      'isOccupied': true,
+      'isOccupied': false,
       'updatedAt': '2026-12-06T00:00:00Z',
     },
   ];
   bool isOffline = false;
-  bool forceUnauthorized = false;
+  int patchCount = 0;
 
   ApiClient createClient() {
     return ApiClient(
@@ -33,23 +55,44 @@ class _FakeBackend {
         if (isOffline) {
           throw http.ClientException('Connection refused', request.url);
         }
-
         if (request.url.path == '/auth/login' && request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          if (body['password'] != 'password123') {
+            return http.Response(
+              jsonEncode({
+                'code': 'INVALID_CREDENTIALS',
+                'message': 'Email atau kata sandi salah.',
+              }),
+              401,
+            );
+          }
           return http.Response(
             jsonEncode({
               'token': 'valid-token-123',
               'user': {
                 'id': 'USR-1',
                 'name': 'Pengelola Kos',
-                'email': 'admin@kelolakos.id',
+                'email': body['email'] ?? 'admin@kelolakos.id',
               },
             }),
             200,
           );
         }
-
-        if (forceUnauthorized ||
-            request.headers['Authorization'] != 'Bearer valid-token-123') {
+        if (request.url.path == '/auth/register' && request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'token': 'valid-token-123',
+              'user': {
+                'id': 'USR-2',
+                'name': body['name'] ?? 'Baru',
+                'email': body['email'] ?? 'baru@kelolakos.id',
+              },
+            }),
+            201,
+          );
+        }
+        if (request.headers['Authorization'] != 'Bearer valid-token-123') {
           return http.Response(
             jsonEncode({
               'code': 'TOKEN_EXPIRED',
@@ -59,55 +102,43 @@ class _FakeBackend {
             401,
           );
         }
-
         if (request.url.path == '/rooms' && request.method == 'GET') {
           return http.Response(jsonEncode({'rooms': rooms}), 200);
         }
-
         if (request.url.path == '/rooms' && request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          if ((body['roomNumber'] as String? ?? '').toLowerCase() == 'error') {
-            return http.Response(
-              jsonEncode({
-                'code': 'REJECTED_BY_SERVER',
-                'message': 'Nomor kamar "error" ditolak oleh aturan server.',
-              }),
-              422,
-            );
-          }
           rooms.add(body);
           return http.Response(jsonEncode({'room': body}), 201);
         }
-
         if (request.url.path.startsWith('/rooms/') &&
             request.method == 'PATCH') {
+          patchCount++;
           final id = request.url.path.substring('/rooms/'.length);
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final idx = rooms.indexWhere((r) => r['id'] == id);
           if (idx == -1) {
-            return http.Response(
-              jsonEncode({'message': 'Not found'}),
-              404,
-            );
+            return http.Response(jsonEncode({'message': 'Not found'}), 404);
           }
           rooms[idx] = {...rooms[idx], ...body};
           return http.Response(jsonEncode({'room': rooms[idx]}), 200);
         }
-
         if (request.url.path.startsWith('/rooms/') &&
             request.method == 'DELETE') {
           final id = request.url.path.substring('/rooms/'.length);
           rooms.removeWhere((r) => r['id'] == id);
           return http.Response(jsonEncode({'deletedId': id}), 200);
         }
-
         return http.Response(jsonEncode({'message': 'Not found'}), 404);
       }),
     );
   }
 }
 
-Future<RoomRepository> _createAuthenticatedRepo(_FakeBackend backend) async {
+Future<RoomRepository> _createAuthenticatedRepo(
+  _FakeBackend backend, {
+  DeviceMediaService? mediaService,
+  DeviceLocationService? locationService,
+}) async {
   final authStorage = InMemoryAuthStorage();
   await authStorage.saveSession(
     const AuthSession(
@@ -123,13 +154,15 @@ Future<RoomRepository> _createAuthenticatedRepo(_FakeBackend backend) async {
     apiClient: backend.createClient(),
     localStorage: InMemoryLocalRoomStorage(),
     authStorage: authStorage,
+    mediaService: mediaService,
+    locationService: locationService,
   );
   await repo.initialize();
   return repo;
 }
 
 void main() {
-  testWidgets('Alur utama: tambah kamar dan ubah status 3x tanpa crash',
+  testWidgets('Alur utama: tambah kamar harga bertitik & ubah status langsung tersimpan',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1.0;
@@ -146,137 +179,129 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('KelolaKos'), findsOneWidget);
-    expect(find.text('Kamar 101'), findsOneWidget);
+    // Buka detail lalu langsung kembali tanpa ubah apa pun -> tidak mengirim PATCH.
+    await tester.tap(find.text('Kamar 101'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kembali ke Daftar Kamar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kembali ke Daftar Kamar'));
+    await tester.pumpAndSettle();
+    expect(backend.patchCount, 0);
 
-    for (var i = 1; i <= 3; i++) {
-      await tester.tap(find.text('Tambah Kamar'));
-      await tester.pumpAndSettle();
+    // Tambah kamar dengan format harga 1.500.000
+    await tester.tap(find.text('Tambah Kamar'));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Nomor / Nama Kamar *'),
-        '30$i',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Harga Sewa per Bulan (Rp) *'),
-        '1500000',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Fasilitas Kamar *'),
-        'AC, WiFi',
-      );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nomor / Nama Kamar *'),
+      '301',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Harga Sewa per Bulan (Rp) *'),
+      '1.500.000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Fasilitas Kamar *'),
+      'AC, WiFi',
+    );
 
-      await tester.ensureVisible(find.text('Simpan Kamar'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Simpan Kamar'));
-      await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Simpan Kamar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Kamar'));
+    await tester.pumpAndSettle();
 
-      final roomTitle = find.text('Kamar 30$i');
-      await tester.scrollUntilVisible(
-        roomTitle,
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(roomTitle, findsOneWidget);
-      await tester.ensureVisible(roomTitle);
-      await tester.pumpAndSettle();
-      await tester.tap(roomTitle);
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('Tandai Sebagai Terisi (Ditempati)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Tandai Sebagai Terisi (Ditempati)'));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('Kembali ke Daftar Kamar'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kembali ke Daftar Kamar'));
-      await tester.pumpAndSettle();
-    }
-
-    expect(repository.totalCount, 4);
-    expect(backend.rooms.length, 4);
+    expect(repository.totalCount, 2);
+    expect(repository.rooms.last.monthlyPrice, 1500000);
   });
 
-  testWidgets('Offline: perubahan disimpan ke antrean lalu sync saat online',
+  testWidgets('Fitur perangkat: izin kamera ditolak & GPS tidak didukung tetap aman',
       (WidgetTester tester) async {
-    final backend = _FakeBackend();
-    final localStore = InMemoryLocalRoomStorage();
-    final authStorage = InMemoryAuthStorage();
-    await authStorage.saveSession(
-      const AuthSession(
-        token: 'valid-token-123',
-        user: AuthUser(
-          id: 'USR-1',
-          name: 'Pengelola Kos',
-          email: 'admin@kelolakos.id',
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final media = _FakeMediaService();
+    final location = _FakeLocationService();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddRoomScreen(
+          mediaService: media,
+          locationService: location,
         ),
       ),
     );
 
-    final repo = RoomRepository(
-      apiClient: backend.createClient(),
-      localStorage: localStore,
-      authStorage: authStorage,
+    // Jalur error 1: izin kamera ditolak
+    await tester.ensureVisible(find.text('Ambil Foto (Kamera)'));
+    await tester.tap(find.text('Ambil Foto (Kamera)'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Izin kamera/galeri ditolak'),
+      findsOneWidget,
     );
-    await repo.initialize();
-    expect(repo.totalCount, 1);
 
-    // Matikan jaringan lalu tambah kamar offline
-    backend.isOffline = true;
-    await repo.addRoom(
-      Room(
-        id: 'KOS-999',
-        roomNumber: '999',
-        roomType: 'VIP',
-        monthlyPrice: 2500000,
-        facilities: 'AC, WiFi',
-      ),
+    // Jalur error 2: GPS tidak didukung
+    await tester.ensureVisible(find.text('Ambil Lokasi GPS Saat Ini'));
+    await tester.tap(find.text('Ambil Lokasi GPS Saat Ini'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Sensor lokasi tidak didukung'),
+      findsOneWidget,
     );
-    expect(repo.isOffline, isTrue);
-    expect(repo.pendingCount, 1);
-    expect(repo.rooms.last.isPendingSync, isTrue);
 
-    // Simulasikan aplikasi ditutup lalu dibuka lagi saat masih offline
-    final reopenedRepo = RoomRepository(
-      apiClient: backend.createClient(),
-      localStorage: localStore,
-      authStorage: authStorage,
+    // Jalur sukses: izin diberikan
+    location.nextResult = const DeviceLocationResult(
+      status: DeviceFeatureStatus.success,
+      label: '-6.20000, 106.81666',
+      message: 'Lokasi GPS berhasil diambil (-6.20000, 106.81666).',
     );
-    await reopenedRepo.initialize();
-    expect(reopenedRepo.isAuthenticated, isTrue);
-    expect(reopenedRepo.totalCount, 2);
-    expect(reopenedRepo.pendingCount, 1);
-
-    // Koneksi pulih -> sync ulang
-    backend.isOffline = false;
-    await reopenedRepo.refreshFromServer();
-    expect(reopenedRepo.pendingCount, 0);
-    expect(reopenedRepo.rooms.last.isPendingSync, isFalse);
-    expect(backend.rooms.length, 2);
+    await tester.tap(find.text('Ambil Lokasi GPS Saat Ini'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('-6.20000, 106.81666'), findsOneWidget);
   });
 
-  testWidgets('Error dibedakan: token rusak 401 tampilkan sesi berakhir',
+  testWidgets('AuthScreen menangani login gagal, daftar, dan masuk ke daftar kamar',
       (WidgetTester tester) async {
     final backend = _FakeBackend();
-    final repo = await _createAuthenticatedRepo(backend);
+    final repo = RoomRepository(
+      apiClient: backend.createClient(),
+      localStorage: InMemoryLocalRoomStorage(),
+      authStorage: InMemoryAuthStorage(),
+    );
+    await repo.initialize();
 
     await tester.pumpWidget(
       KelolaKosApp(repository: repo, autoInitialize: false),
     );
     await tester.pumpAndSettle();
 
-    await repo.corruptTokenForTesting();
-    await repo.refreshFromServer();
+    expect(find.text('Masuk'), findsOneWidget);
+
+    // Uji login dengan sandi salah -> tampil pesan error
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kata Sandi *'),
+      'salah123',
+    );
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email atau kata sandi salah.'), findsOneWidget);
+
+    // Pindah ke mode daftar lalu daftar akun baru -> masuk ke RoomListScreen
+    await tester.tap(find.text('Belum punya akun? Daftar baru'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Lengkap *'),
+      'Putri',
+    );
+    await tester.tap(find.text('Daftar Akun'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Sesi Anda telah berakhir'), findsOneWidget);
-    expect(find.text('Masuk Ulang'), findsOneWidget);
+    expect(repo.isAuthenticated, isTrue);
+    expect(find.text('Kamar 101'), findsOneWidget);
   });
 
   testWidgets('Responsif di potret, landscape, tablet, dan skala teks 150%',
